@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive World Clocks</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+        
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            color: white;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+        
+        @media (max-width: 1100px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .clocks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        
+        .clock-card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+            color: white;
+            cursor: pointer;
+        }
+        
+        .clock-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+        
+        .clock-card.active {
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 0 2px #ffdd59, 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+        
+        .country-flag {
+            font-size: 2rem;
+            margin-right: 15px;
+        }
+        
+        .country-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .country-name {
+            font-size: 1.3rem;
+            font-weight: bold;
+        }
+        
+        .country-timezone {
+            font-size: 0.9rem;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+        
+        .time-display {
+            font-size: 1.8rem;
+            font-weight: bold;
+            text-align: center;
+            margin: 15px 0;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+        
+        .date-display {
+            text-align: center;
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        .map-container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .map-title {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        #worldMap {
+            height: 400px;
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            flex-grow: 1;
+        }
+        
+        .country-details {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .country-details h3 {
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .country-details-flag {
+            font-size: 1.5rem;
+            margin-right: 10px;
+        }
+        
+        .country-info {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        .info-item {
+            margin-bottom: 8px;
+        }
+        
+        .info-label {
+            font-weight: bold;
+            opacity: 0.8;
+        }
+        
+        /* 3D Floating Elements */
+        .floating-elements {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: -1;
+        }
+        
+        .element {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            animation: floatElement 15s linear infinite;
+        }
+        
+        @keyframes floatElement {
+            0% {
+                transform: translateY(100vh) rotate(0deg);
+                opacity: 0;
+            }
+            10% {
+                opacity: 0.7;
+            }
+            90% {
+                opacity: 0.7;
+            }
+            100% {
+                transform: translateY(-100px) rotate(360deg);
+                opacity: 0;
+            }
+        }
+        
+        footer {
+            text-align: center;
+            color: white;
+            margin-top: 40px;
+            padding: 20px;
+            opacity: 0.8;
+        }
+        
+        .map-info {
+            margin-top: 10px;
+            text-align: center;
+            font-size: 0.9rem;
+            opacity: 0.8;
+        }
+        
+        @media (max-width: 768px) {
+            .clocks-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 2rem;
+            }
+            
+            .time-display {
+                font-size: 1.5rem;
+            }
+            
+            #worldMap {
+                height: 350px;
+            }
+            
+            .country-info {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="floating-elements" id="floatingElements"></div>
+    
+    <div class="container">
+        <header>
+            <h1>Interactive World Clocks</h1>
+            <p class="subtitle">Click on any country to zoom in and see details</p>
+        </header>
+        
+        <div class="content">
+            <div class="clocks-grid" id="clocksGrid">
+                <!-- Clock cards will be generated by JavaScript -->
+            </div>
+            
+            <div class="map-container">
+                <h2 class="map-title">World Map</h2>
+                <div id="worldMap"></div>
+                <div class="country-details" id="countryDetails">
+                    <p>Click on a country card to see details here</p>
+                </div>
+                <p class="map-info">Click on markers to see country information</p>
+            </div>
+        </div>
+        
+        <footer>
+            <p>© 2023 World Clocks. All rights reserved.</p>
+        </footer>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script>
+        // Floating elements creation
+        const floatingElements = document.getElementById('floatingElements');
+        const elementsCount = 20;
+        
+        for (let i = 0; i < elementsCount; i++) {
+            const element = document.createElement('div');
+            element.classList.add('element');
+            
+            // Random size
+            const size = Math.random() * 60 + 20;
+            element.style.width = `${size}px`;
+            element.style.height = `${size}px`;
+            
+            // Random position
+            element.style.left = `${Math.random() * 100}%`;
+            
+            // Random animation delay and duration
+            const delay = Math.random() * 5;
+            const duration = Math.random() * 10 + 10;
+            element.style.animationDelay = `${delay}s`;
+            element.style.animationDuration = `${duration}s`;
+            
+            floatingElements.appendChild(element);
+        }
+        
+        // Top 12 countries with their timezones, coordinates and additional info
+        const countries = [
+            { 
+                name: "United States", 
+                timezone: "America/New_York", 
+                flag: "🇺🇸", 
+                city: "Washington, D.C.", 
+                coords: [38.9072, -77.0369],
+                population: "331 million",
+                area: "9.8 million km²",
+                language: "English",
+                currency: "US Dollar (USD)",
+                capital: "Washington, D.C.",
+                facts: "The United States has the world's largest economy and is known for its cultural diversity and technological innovation."
+            },
+            { 
+                name: "China", 
+                timezone: "Asia/Shanghai", 
+                flag: "🇨🇳", 
+                city: "Beijing", 
+                coords: [39.9042, 116.4074],
+                population: "1.4 billion",
+                area: "9.6 million km²",
+                language: "Mandarin",
+                currency: "Renminbi (CNY)",
+                capital: "Beijing",
+                facts: "China is the world's most populous country and has one of the oldest civilizations with a history spanning over 5,000 years."
+            },
+            { 
+                name: "Japan", 
+                timezone: "Asia/Tokyo", 
+                flag: "🇯🇵", 
+                city: "Tokyo", 
+                coords: [35.6762, 139.6503],
+                population: "125 million",
+                area: "377,975 km²",
+                language: "Japanese",
+                currency: "Yen (JPY)",
+                capital: "Tokyo",
+                facts: "Japan is an island nation known for its unique blend of traditional culture and cutting-edge technology."
+            },
+            { 
+                name: "Germany", 
+                timezone: "Europe/Berlin", 
+                flag: "🇩🇪", 
+                city: "Berlin", 
+                coords: [52.5200, 13.4050],
+                population: "83 million",
+                area: "357,022 km²",
+                language: "German",
+                currency: "Euro (EUR)",
+                capital: "Berlin",
+                facts: "Germany is Europe's largest economy and is known for its engineering prowess, beer culture, and historic castles."
+            },
+            { 
+                name: "United Kingdom", 
+                timezone: "Europe/London", 
+                flag: "🇬🇧", 
+                city: "London", 
+                coords: [51.5074, -0.1278],
+                population: "67 million",
+                area: "242,495 km²",
+                language: "English",
+                currency: "Pound Sterling (GBP)",
+                capital: "London",
+                facts: "The UK is a constitutional monarchy with a rich history and was the world's first industrialized nation."
+            },
+            { 
+                name: "France", 
+                timezone: "Europe/Paris", 
+                flag: "🇫🇷", 
+                city: "Paris", 
+                coords: [48.8566, 2.3522],
+                population: "68 million",
+                area: "643,801 km²",
+                language: "French",
+                currency: "Euro (EUR)",
+                capital: "Paris",
+                facts: "France is the world's most visited country, famous for its cuisine, art, fashion, and the Eiffel Tower."
+            },
+            { 
+                name: "Canada", 
+                timezone: "America/Toronto", 
+                flag: "🇨🇦", 
+                city: "Ottawa", 
+                coords: [45.4215, -75.6972],
+                population: "38 million",
+                area: "9.98 million km²",
+                language: "English, French",
+                currency: "Canadian Dollar (CAD)",
+                capital: "Ottawa",
+                facts: "Canada is the second largest country in the world by area and is known for its vast wilderness and multicultural society."
+            },
+            { 
+                name: "Australia", 
+                timezone: "Australia/Sydney", 
+                flag: "🇦🇺", 
+                city: "Sydney", 
+                coords: [-33.8688, 151.2093],
+                population: "26 million",
+                area: "7.69 million km²",
+                language: "English",
+                currency: "Australian Dollar (AUD)",
+                capital: "Canberra",
+                facts: "Australia is both a country and a continent, known for its unique wildlife including kangaroos and koalas."
+            },
+            { 
+                name: "Russia", 
+                timezone: "Europe/Moscow", 
+                flag: "🇷🇺", 
+                city: "Moscow", 
+                coords: [55.7558, 37.6173],
+                population: "144 million",
+                area: "17.1 million km²",
+                language: "Russian",
+                currency: "Russian Ruble (RUB)",
+                capital: "Moscow",
+                facts: "Russia is the largest country in the world by area, spanning 11 time zones from Europe to Asia."
+            },
+            { 
+                name: "South Korea", 
+                timezone: "Asia/Seoul", 
+                flag: "🇰🇷", 
+                city: "Seoul", 
+                coords: [37.5665, 126.9780],
+                population: "51 million",
+                area: "100,363 km²",
+                language: "Korean",
+                currency: "South Korean Won (KRW)",
+                capital: "Seoul",
+                facts: "South Korea is a technological powerhouse and is known for K-pop, kimchi, and rapid economic development."
+            },
+            { 
+                name: "Brazil", 
+                timezone: "America/Sao_Paulo", 
+                flag: "🇧🇷", 
+                city: "Brasília", 
+                coords: [-15.7975, -47.8919],
+                population: "214 million",
+                area: "8.51 million km²",
+                language: "Portuguese",
+                currency: "Brazilian Real (BRL)",
+                capital: "Brasília",
+                facts: "Brazil is the largest country in South America and home to the Amazon rainforest, the world's largest tropical rainforest."
+            },
+            { 
+                name: "India", 
+                timezone: "Asia/Kolkata", 
+                flag: "🇮🇳", 
+                city: "New Delhi", 
+                coords: [28.6139, 77.2090],
+                population: "1.38 billion",
+                area: "3.29 million km²",
+                language: "Hindi, English",
+                currency: "Indian Rupee (INR)",
+                capital: "New Delhi",
+                facts: "India is the world's largest democracy and is known for its diverse cultures, languages, and the Taj Mahal."
+            }
+        ];
+        
+        // Generate clock cards
+        const clocksGrid = document.getElementById('clocksGrid');
+        const countryDetails = document.getElementById('countryDetails');
+        
+        countries.forEach((country, index) => {
+            const clockCard = document.createElement('div');
+            clockCard.className = 'clock-card';
+            clockCard.dataset.countryIndex = index;
+            clockCard.innerHTML = `
+                <div class="country-header">
+                    <div class="country-flag">${country.flag}</div>
+                    <div>
+                        <div class="country-name">${country.name}</div>
+                        <div class="country-timezone">${country.city}</div>
+                    </div>
+                </div>
+                <div class="time-display" id="time-${country.timezone}">00:00:00</div>
+                <div class="date-display" id="date-${country.timezone}">Loading...</div>
+            `;
+            clocksGrid.appendChild(clockCard);
+            
+            // Add click event to each card
+            clockCard.addEventListener('click', function() {
+                // Remove active class from all cards
+                document.querySelectorAll('.clock-card').forEach(card => {
+                    card.classList.remove('active');
+                });
+                
+                // Add active class to clicked card
+                this.classList.add('active');
+                
+                // Zoom to country on map
+                map.setView(country.coords, 5);
+                
+                // Show country details
+                showCountryDetails(country);
+            });
+        });
+        
+        // Initialize the map
+        const map = L.map('worldMap').setView([20, 0], 2);
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+        
+        // Add markers for each country
+        countries.forEach(country => {
+            const marker = L.marker(country.coords).addTo(map);
+            marker.bindPopup(`
+                <div style="text-align: center;">
+                    <strong>${country.flag} ${country.name}</strong><br>
+                    ${country.city}<br>
+                    <div id="map-time-${country.timezone}">Loading time...</div>
+                </div>
+            `);
+            
+            // Open popup on hover
+            marker.on('mouseover', function() {
+                this.openPopup();
+            });
+            
+            // When marker is clicked, show country details
+            marker.on('click', function() {
+                // Remove active class from all cards
+                document.querySelectorAll('.clock-card').forEach(card => {
+                    card.classList.remove('active');
+                });
+                
+                // Add active class to corresponding card
+                const countryIndex = countries.findIndex(c => c.name === country.name);
+                if (countryIndex !== -1) {
+                    document.querySelector(`.clock-card[data-country-index="${countryIndex}"]`).classList.add('active');
+                }
+                
+                // Show country details
+                showCountryDetails(country);
+            });
+        });
+        
+        // Function to show country details
+        function showCountryDetails(country) {
+            countryDetails.innerHTML = `
+                <h3><span class="country-details-flag">${country.flag}</span> ${country.name}</h3>
+                <div class="country-info">
+                    <div class="info-item">
+                        <span class="info-label">Capital:</span> ${country.capital}
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Population:</span> ${country.population}
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Area:</span> ${country.area}
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Language:</span> ${country.language}
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Currency:</span> ${country.currency}
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Current Time:</span> <span id="detail-time-${country.timezone}">Loading...</span>
+                    </div>
+                </div>
+                <div class="info-item" style="margin-top: 10px; grid-column: 1 / -1;">
+                    <span class="info-label">Interesting Fact:</span> ${country.facts}
+                </div>
+            `;
+        }
+        
+        // Update all clocks
+        function updateClocks() {
+            countries.forEach(country => {
+                const now = new Date();
+                const options = { timeZone: country.timezone, hour12: false, 
+                                 hour: '2-digit', minute: '2-digit', second: '2-digit' };
+                const timeString = now.toLocaleTimeString('en-US', options);
+                document.getElementById(`time-${country.timezone}`).textContent = timeString;
+                
+                const dateOptions = { timeZone: country.timezone, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+                const dateString = now.toLocaleDateString('en-US', dateOptions);
+                document.getElementById(`date-${country.timezone}`).textContent = dateString;
+                
+                // Update time in map popups if they exist
+                const mapTimeElement = document.getElementById(`map-time-${country.timezone}`);
+                if (mapTimeElement) {
+                    mapTimeElement.textContent = `${timeString} - ${dateString}`;
+                }
+                
+                // Update time in details if active
+                const detailTimeElement = document.getElementById(`detail-time-${country.timezone}`);
+                if (detailTimeElement) {
+                    detailTimeElement.textContent = `${timeString} - ${dateString}`;
+                }
+            });
+        }
+        
+        // Update clocks immediately and then every second
+        updateClocks();
+        setInterval(updateClocks, 1000);
+        
+        // Set first country as active by default
+        document.querySelector('.clock-card').classList.add('active');
+        showCountryDetails(countries[0]);
+        map.setView(countries[0].coords, 3);
+    </script>
+</body>
+</html>
